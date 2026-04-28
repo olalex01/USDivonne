@@ -1,14 +1,6 @@
-import { Users, Trophy, Calendar, MessageCircle } from 'lucide-react';
+import { Trophy, Users, MessageCircle } from 'lucide-react';
 
 const links = [
-  {
-    title: 'Nos Équipes',
-    description: 'Découvrez toutes nos équipes et leurs encadrants',
-    icon: Users,
-    section: 'team',
-    image: 'https://images.pexels.com/photos/274422/pexels-photo-274422.jpeg?auto=compress&cs=tinysrgb&w=800',
-    gradient: 'from-blue-600 to-blue-700',
-  },
   {
     title: 'Le Club',
     description: 'Notre histoire, nos valeurs et notre vision',
@@ -18,11 +10,11 @@ const links = [
     gradient: 'from-blue-600 to-blue-700',
   },
   {
-    title: 'Actualités',
-    description: 'Suivez toute l\'actualité du club',
-    icon: Calendar,
-    section: 'news',
-    image: 'https://images.pexels.com/photos/1171084/pexels-photo-1171084.jpeg?auto=compress&cs=tinysrgb&w=800',
+    title: 'Les Équipes',
+    description: 'Découvrez toutes nos équipes et leurs résultats',
+    icon: Users,
+    section: 'team',
+    image: 'https://images.pexels.com/photos/274422/pexels-photo-274422.jpeg?auto=compress&cs=tinysrgb&w=800',
     gradient: 'from-blue-600 to-blue-700',
   },
   {
@@ -51,7 +43,7 @@ export default function QuickLinks() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {links.map((link) => {
             const Icon = link.icon;
             return (

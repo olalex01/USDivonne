@@ -1,6 +1,29 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { supabase, News } from '../../lib/supabase';
-import { Plus, CreditCard as Edit, Trash2, X, AlertCircle, Check, Pin, PinOff } from 'lucide-react';
+import { Plus, CreditCard as Edit, Trash2, X, AlertCircle, Check, Pin, PinOff, Upload, Image } from 'lucide-react';
+
+const CLOUDINARY_CLOUD_NAME = 'dnprw7f4a';
+const CLOUDINARY_UPLOAD_PRESET = 'US Divonne';
+
+async function uploadToCloudinary(file: File): Promise<string> {
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('upload_preset', CLOUDINARY_UPLOAD_PRESET);
+  formData.append('folder', 'USD');
+
+  const res = await fetch(
+    `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/image/upload`,
+    { method: 'POST', body: formData }
+  );
+
+  if (!res.ok) {
+    const err = await res.json();
+    throw new Error(err.error?.message || 'Échec de l\'upload Cloudinary');
+  }
+
+  const data = await res.json();
+  return data.secure_url as string;
+}
 
 export default function NewsManagement() {
   const [news, setNews] = useState<News[]>([]);
@@ -16,6 +39,11 @@ export default function NewsManagement() {
     date: new Date().toISOString().split('T')[0],
   });
 
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
   useEffect(() => {
     loadNews();
   }, []);
@@ -30,7 +58,7 @@ export default function NewsManagement() {
 
       if (error) throw error;
       setNews(data || []);
-    } catch (error) {
+    } catch {
       showMessage('error', 'Erreur lors du chargement des actualités');
     } finally {
       setLoading(false);
@@ -42,13 +70,51 @@ export default function NewsManagement() {
     setTimeout(() => setMessage(null), 3000);
   };
 
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      showMessage('error', 'Veuillez sélectionner un fichier image');
+      return;
+    }
+
+    setImageFile(file);
+    setImagePreview(URL.createObjectURL(file));
+    setFormData((prev) => ({ ...prev, image_url: '' }));
+  };
+
+  const handleRemoveImage = () => {
+    setImageFile(null);
+    setImagePreview(null);
+    setFormData((prev) => ({ ...prev, image_url: '' }));
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    const dataToSave = {
-      ...formData,
-      image_url: formData.image_url || 'https://images.pexels.com/photos/274422/pexels-photo-274422.jpeg',
-    };
+    let finalImageUrl = formData.image_url;
+
+    if (imageFile) {
+      setUploading(true);
+      try {
+        finalImageUrl = await uploadToCloudinary(imageFile);
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : 'Erreur lors de l\'upload de l\'image';
+        showMessage('error', msg);
+        setUploading(false);
+        return;
+      } finally {
+        setUploading(false);
+      }
+    }
+
+    if (!finalImageUrl) {
+      finalImageUrl = 'https://images.pexels.com/photos/274422/pexels-photo-274422.jpeg';
+    }
+
+    const dataToSave = { ...formData, image_url: finalImageUrl };
 
     try {
       if (editingNews) {
@@ -60,10 +126,7 @@ export default function NewsManagement() {
         if (error) throw error;
         showMessage('success', 'Actualité modifiée avec succès');
       } else {
-        const { error } = await supabase
-          .from('news')
-          .insert([dataToSave]);
-
+        const { error } = await supabase.from('news').insert([dataToSave]);
         if (error) throw error;
         showMessage('success', 'Actualité ajoutée avec succès');
       }
@@ -71,7 +134,7 @@ export default function NewsManagement() {
       setShowModal(false);
       resetForm();
       loadNews();
-    } catch (error) {
+    } catch {
       showMessage('error', 'Erreur lors de la sauvegarde');
     }
   };
@@ -84,7 +147,7 @@ export default function NewsManagement() {
       if (error) throw error;
       showMessage('success', 'Actualité supprimée avec succès');
       loadNews();
-    } catch (error) {
+    } catch {
       showMessage('error', 'Erreur lors de la suppression');
     }
   };
@@ -97,6 +160,8 @@ export default function NewsManagement() {
       image_url: newsItem.image_url,
       date: newsItem.date.split('T')[0],
     });
+    setImageFile(null);
+    setImagePreview(newsItem.image_url || null);
     setShowModal(true);
   };
 
@@ -108,6 +173,9 @@ export default function NewsManagement() {
       date: new Date().toISOString().split('T')[0],
     });
     setEditingNews(null);
+    setImageFile(null);
+    setImagePreview(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
   const handleCloseModal = () => {
@@ -125,7 +193,7 @@ export default function NewsManagement() {
       if (error) throw error;
       showMessage('success', newsItem.pinned ? 'Actualité désépinglée' : 'Actualité épinglée');
       loadNews();
-    } catch (error) {
+    } catch {
       showMessage('error', 'Erreur lors de la modification');
     }
   };
@@ -171,9 +239,7 @@ export default function NewsManagement() {
           <div
             key={item.id}
             className={`rounded-lg p-4 flex gap-4 ${
-              item.pinned
-                ? 'bg-amber-50 border-2 border-amber-300'
-                : 'bg-gray-50'
+              item.pinned ? 'bg-amber-50 border-2 border-amber-300' : 'bg-gray-50'
             }`}
           >
             <img
@@ -236,7 +302,7 @@ export default function NewsManagement() {
           <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
             <div className="sticky top-0 bg-white border-b border-gray-200 p-6 flex items-center justify-between">
               <h3 className="text-2xl font-bold text-gray-900">
-                {editingNews ? 'Modifier l\'actualité' : 'Nouvelle actualité'}
+                {editingNews ? "Modifier l'actualité" : 'Nouvelle actualité'}
               </h3>
               <button
                 onClick={handleCloseModal}
@@ -248,9 +314,7 @@ export default function NewsManagement() {
 
             <form onSubmit={handleSubmit} className="p-6 space-y-6">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Titre
-                </label>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Titre</label>
                 <input
                   type="text"
                   required
@@ -261,9 +325,7 @@ export default function NewsManagement() {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Contenu
-                </label>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Contenu</label>
                 <textarea
                   required
                   rows={6}
@@ -273,23 +335,66 @@ export default function NewsManagement() {
                 />
               </div>
 
+              {/* Image upload */}
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  URL de l'image (optionnel)
-                </label>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Image</label>
+
+                {imagePreview ? (
+                  <div className="relative rounded-xl overflow-hidden border border-gray-200">
+                    <img
+                      src={imagePreview}
+                      alt="Aperçu"
+                      className="w-full h-48 object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleRemoveImage}
+                      className="absolute top-2 right-2 p-1.5 bg-white/90 hover:bg-white text-gray-700 rounded-full shadow transition-colors"
+                    >
+                      <X size={16} />
+                    </button>
+                    {!imageFile && (
+                      <div className="absolute bottom-0 inset-x-0 bg-black/40 px-3 py-1.5 flex items-center gap-2">
+                        <Image size={14} className="text-white" />
+                        <span className="text-white text-xs truncate">Image actuelle</span>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div
+                    onClick={() => fileInputRef.current?.click()}
+                    className="border-2 border-dashed border-gray-300 hover:border-primary-400 rounded-xl p-8 flex flex-col items-center justify-center gap-3 cursor-pointer transition-colors group"
+                  >
+                    <div className="w-12 h-12 bg-gray-100 group-hover:bg-primary-50 rounded-full flex items-center justify-center transition-colors">
+                      <Upload size={22} className="text-gray-400 group-hover:text-primary-500 transition-colors" />
+                    </div>
+                    <div className="text-center">
+                      <p className="text-sm font-medium text-gray-700 group-hover:text-primary-600 transition-colors">
+                        Cliquez pour choisir une photo
+                      </p>
+                      <p className="text-xs text-gray-400 mt-1">PNG, JPG, WEBP jusqu'à 10 Mo</p>
+                    </div>
+                  </div>
+                )}
+
                 <input
-                  type="url"
-                  value={formData.image_url}
-                  onChange={(e) => setFormData({ ...formData, image_url: e.target.value })}
-                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-                  placeholder="https://images.pexels.com/..."
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleFileChange}
+                  className="hidden"
                 />
+
+                {imageFile && (
+                  <p className="mt-2 text-xs text-gray-500 flex items-center gap-1">
+                    <Check size={12} className="text-green-500" />
+                    {imageFile.name} ({(imageFile.size / 1024 / 1024).toFixed(2)} Mo) — sera uploadée sur Cloudinary
+                  </p>
+                )}
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Date
-                </label>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Date</label>
                 <input
                   type="date"
                   required
@@ -309,9 +414,16 @@ export default function NewsManagement() {
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 px-4 py-2 bg-primary-500 hover:bg-primary-600 text-white rounded-lg transition-colors"
+                  disabled={uploading}
+                  className="flex-1 px-4 py-2 bg-primary-500 hover:bg-primary-600 disabled:bg-primary-300 text-white rounded-lg transition-colors flex items-center justify-center gap-2"
                 >
-                  {editingNews ? 'Modifier' : 'Ajouter'}
+                  {uploading && (
+                    <svg className="animate-spin h-4 w-4 text-white" viewBox="0 0 24 24" fill="none">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
+                    </svg>
+                  )}
+                  {uploading ? 'Upload en cours...' : editingNews ? 'Modifier' : 'Ajouter'}
                 </button>
               </div>
             </form>

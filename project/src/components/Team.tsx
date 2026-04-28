@@ -1,6 +1,7 @@
-import { Users, Trophy, ChevronDown, Mail, Phone, X, Calendar } from 'lucide-react';
+import { Users, Trophy, ChevronDown, Mail, Phone, X } from 'lucide-react';
 import { useState, useEffect } from 'react';
-import { supabase, Team as TeamType, Coach, MatchResult } from '../lib/supabase';
+import { supabase, Team as TeamType, Coach } from '../lib/supabase';
+import ScorencoWidget from './ScorencoWidget';
 
 interface TeamData extends TeamType {
   coach?: Coach;
@@ -9,12 +10,10 @@ interface TeamData extends TeamType {
 export default function Team() {
   const [selectedTeam, setSelectedTeam] = useState<TeamData | null>(null);
   const [teams, setTeams] = useState<TeamData[]>([]);
-  const [results, setResults] = useState<(MatchResult & { team?: TeamType })[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     loadTeams();
-    loadResults();
   }, []);
 
   const loadTeams = async () => {
@@ -45,33 +44,6 @@ export default function Team() {
     }
   };
 
-  const loadResults = async () => {
-    try {
-      const { data: resultsData, error: resultsError } = await supabase
-        .from('match_results')
-        .select('*')
-        .order('match_date', { ascending: false })
-        .limit(10);
-
-      if (resultsError) throw resultsError;
-
-      const { data: teamsData, error: teamsError } = await supabase
-        .from('teams')
-        .select('*');
-
-      if (teamsError) throw teamsError;
-
-      const resultsWithTeams = (resultsData || []).map((result) => ({
-        ...result,
-        team: teamsData?.find((team) => team.id === result.team_id),
-      }));
-
-      setResults(resultsWithTeams);
-    } catch (error) {
-      console.error('Error loading results:', error);
-    }
-  };
-
   const getLevelColor = (level: string) => {
     if (level.includes('Régional 1')) return 'from-primary-600 to-primary-700';
     if (level.includes('Régional')) return 'from-primary-500 to-primary-600';
@@ -79,26 +51,6 @@ export default function Team() {
     if (level.includes('Départemental')) return 'from-primary-300 to-primary-400';
     if (level.includes('District 1')) return 'from-primary-200 to-primary-300';
     return 'from-gray-400 to-gray-500';
-  };
-
-  const getResultBadge = (scoreTeam: number, scoreOpponent: number) => {
-    if (scoreTeam > scoreOpponent) {
-      return 'Victoire';
-    } else if (scoreTeam < scoreOpponent) {
-      return 'Défaite';
-    } else {
-      return 'Nul';
-    }
-  };
-
-  const getResultColor = (scoreTeam: number, scoreOpponent: number) => {
-    if (scoreTeam > scoreOpponent) {
-      return 'bg-green-500';
-    } else if (scoreTeam < scoreOpponent) {
-      return 'bg-red-500';
-    } else {
-      return 'bg-gray-400';
-    }
   };
 
   if (loading) {
@@ -214,80 +166,10 @@ export default function Team() {
           ))}
         </div>
 
-        <div className="mt-16">
-          <div className="text-center mb-8">
-            <h3 className="text-3xl font-bold text-gray-900 mb-2">
-              Derniers Résultats
-            </h3>
-            <p className="text-gray-600">Les résultats récents de nos équipes</p>
-          </div>
-
-          {results.length > 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {results.map((result) => (
-                <div key={result.id} className="bg-white rounded-xl shadow-md hover:shadow-lg transition-shadow overflow-hidden">
-                  <div className={`h-1 ${getResultColor(result.score_team, result.score_opponent)}`} />
-
-                  <div className="p-6">
-                    <div className="flex items-start justify-between mb-4">
-                      <div>
-                        <h4 className="font-bold text-gray-900 text-lg mb-1">
-                          {result.team?.name || 'Équipe inconnue'}
-                        </h4>
-                        <div className="flex items-center gap-2 text-sm text-gray-600">
-                          <Calendar size={14} />
-                          {new Date(result.match_date).toLocaleDateString('fr-FR', {
-                            day: 'numeric',
-                            month: 'long',
-                            year: 'numeric'
-                          })}
-                        </div>
-                      </div>
-                      <span className={`px-3 py-1 text-xs font-semibold rounded-full ${
-                        result.score_team > result.score_opponent
-                          ? 'bg-green-100 text-green-800'
-                          : result.score_team < result.score_opponent
-                          ? 'bg-red-100 text-red-800'
-                          : 'bg-gray-100 text-gray-800'
-                      }`}>
-                        {getResultBadge(result.score_team, result.score_opponent)}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center justify-center gap-8 mb-3">
-                      <div className="text-center flex-1">
-                        <p className="text-sm text-gray-600 mb-2 font-medium">
-                          {result.team?.name}
-                        </p>
-                        <p className="text-4xl font-bold text-gray-900">{result.score_team}</p>
-                      </div>
-
-                      <span className="text-2xl text-gray-300 font-light">-</span>
-
-                      <div className="text-center flex-1">
-                        <p className="text-sm text-gray-600 mb-2 font-medium">{result.opponent}</p>
-                        <p className="text-4xl font-bold text-gray-900">{result.score_opponent}</p>
-                      </div>
-                    </div>
-
-                    <div className="pt-3 border-t border-gray-100">
-                      <p className="text-sm text-center text-gray-500">
-                        {result.is_home ? 'Match à domicile' : 'Match à l\'extérieur'}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="bg-white rounded-xl shadow-md p-12 text-center">
-              <Trophy className="mx-auto text-gray-300 mb-4" size={48} />
-              <p className="text-gray-500">Aucun résultat disponible pour le moment</p>
-            </div>
-          )}
-        </div>
         </div>
       </div>
+
+      <ScorencoWidget />
 
       {selectedTeam && (
         <div

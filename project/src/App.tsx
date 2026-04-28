@@ -64,10 +64,10 @@ function App() {
         {activeSection === 'home' && (
           <>
             <Hero />
-            <Sponsors />
-            <News onNewsClick={handleNewsClick} />
-            <Instagram />
             <QuickLinks />
+            <News homeOnly onNewsClick={handleNewsClick} />
+            <Sponsors />
+            <Instagram />
           </>
         )}
 
@@ -77,7 +77,7 @@ function App() {
 
         {activeSection === 'club' && <Club />}
 
-        {activeSection === 'contact' && <Contact />}
+{activeSection === 'contact' && <Contact />}
       </main>
 
       <Footer />
